@@ -10,7 +10,10 @@ For the step-by-step deployment procedure including HA configuration, see
 ## Overview
 
 Omnia deploys **kube-vip** as a static pod on each control-plane node to
-provide a floating virtual IP (VIP) for the Kubernetes API server. If the
+provide a floating virtual IP (VIP) for the Kubernetes API server. The cluster
+API endpoint can also be a host name, and a flat cluster can use an IPv4 VIP or
+an IPv4 and IPv6 pair. See
+[Configure Dual-Stack Service Kubernetes](configure_kubernetes_dual_stack.md). If the
 active control-plane node fails, kube-vip automatically migrates the VIP
 to a healthy node, ensuring uninterrupted API access.
 
@@ -27,7 +30,7 @@ to a healthy node, ensuring uninterrupted API access.
   `service_kube_control_plane_rhel_10_2_x86_64`. The RHEL minor version must
   match the selected catalog and must be the same for every Kubernetes node.
 - `omnia_config.yml` and the PXE mapping file are staged for the project.
-- A virtual IP address is available on the admin network subnet, not assigned to any other device.
+- A virtual IP address is available on the admin network subnet, not assigned to any other device. For a dual-stack cluster, reserve one IPv4 and one IPv6 address. If you use a host name instead, make sure it resolves to at least an IPv4 address on the OIM and on every node.
 
 ## Procedure
 
@@ -46,10 +49,11 @@ service_k8s_cluster:
 || Parameter | Description |
 ||---|---|
 || `enable_k8s_ha` | Set to `true` to enable HA for the Kubernetes service node. Required when Kubernetes nodes are mapped. |
-|| `virtual_ip_address` | IPv4 address consumed by the generated kube-vip and Kubernetes API configuration. Reserve a free address on the admin subnet that does not overlap any `ADMIN_IP`, the MetalLB `pod_external_ip_range`, or the OIM admin IP. |
+|| `virtual_ip_address` | Cluster API endpoint consumed by the generated kube-vip and Kubernetes API configuration. An IPv4 address, a dual-stack pair (`<ipv4_vip>,<ipv6_vip>`, IPv4 first), or a pre-configured host name that resolves to at least an IPv4 address. An IPv6-only VIP is rejected. Reserve a free address on the admin subnet that does not overlap any `ADMIN_IP`, the MetalLB pool addresses, or the OIM admin IP. |
+|| `k8s_vip_hostname` | Optional. Host name of the cluster API endpoint. The default is `k8s-api.<cluster_domain>`, where the cluster domain comes from `SYSTEM_DOMAIN_NAME`. When `virtual_ip_address` contains IP addresses and `dns_enabled` is `true`, Omnia registers this name in OpenCHAMI CoreDNS. In every mode, Omnia adds it to `/etc/hosts` on every cluster node. A `k8s_vip_hostname` that conflicts with a host name in `virtual_ip_address` is rejected. |
 
-The input validator checks the HA cluster-name relationship, IPv4 syntax, VIP
-placement in the control-plane admin subnet, and conflicts with OIM, mapped
+The input validator checks the HA cluster-name relationship, the form and family of
+the endpoint (and that a host name resolves), VIP placement in the control-plane admin subnet, and conflicts with OIM, mapped
 node, DHCP, and MetalLB addresses. It also requires every mapped control-plane
 node to use the same admin subnet and the complete `pod_external_ip_range` to
 belong to that subnet. The minimum three-control-plane-node HA topology remains
@@ -62,11 +66,13 @@ For the full parameter reference, see
 
 After the cluster is provisioned, verify that HA is operational:
 
-1. **Verify the VIP is reachable**:
+1. **Verify the API endpoint answers over TLS**:
 
     ```bash title="Run on: OIM"
-    ping -c 3 <virtual_ip_address>
+    curl -sk -o /dev/null -w '%{http_code}\n' https://<cluster-api-host-name>:6443/livez
     ```
+
+    The command prints `200`. Omnia uses this TLS check, and not ICMP ping, before joining nodes. Use `<virtual_ip_address>` instead of the host name when the endpoint is an IP address and you have not set a host name.
 
 2. **Check the Kubernetes API via the VIP**:
 
@@ -105,7 +111,7 @@ Run the Orchestrator `validate` phase and resolve the reported HA conflict. The
 validator requires `virtual_ip_address` to belong to the control-plane admin
 subnet and rejects collisions with OIM admin or BMC addresses, mapped node
 admin, BMC, or InfiniBand addresses, DHCP ranges, and
-`pod_external_ip_range`. If validation succeeds but kube-vip still cannot
+the MetalLB pools. If validation succeeds but kube-vip still cannot
 claim the address, check for an external device using the VIP; that live
 network condition cannot be detected from the input files.
 
@@ -113,5 +119,5 @@ network condition cannot be detected from the input files.
 
 || Symptom | Cause | Resolution |
 ||---|---|---|
-|| Input validation rejects `virtual_ip_address` | The value is missing, empty, invalid, outside the shared control-plane subnet, or conflicts with a reserved address | Set a valid, free IPv4 address in the `service_k8s_cluster` entry in `omnia_config.yml`, then rerun the `validate` phase. |
+|| Input validation rejects `virtual_ip_address` | The value is missing, empty, invalid, outside the shared control-plane subnet, or conflicts with a reserved address | Set a valid, free IPv4 address, dual-stack pair (IPv4 first), or host name that resolves to an IPv4 address (an IPv6-only VIP is rejected) in the `service_k8s_cluster` entry in `omnia_config.yml`, then rerun the `validate` phase. |
 || VIP is unreachable or kube-vip repeatedly restarts | VIP is outside the admin subnet, already in use, or the control-plane interface cannot claim it | Correct the VIP or network configuration, then reprovision the affected Kubernetes nodes. |

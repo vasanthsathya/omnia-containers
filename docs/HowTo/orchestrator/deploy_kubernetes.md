@@ -42,7 +42,9 @@ group.
   configuration directories.
 - Set `enable_k8s_ha` and `virtual_ip_address` on the `service_k8s_cluster`
   entry selected with `deployment: true` in `omnia_config.yml`. Reserve a free
-  IPv4 address in the control-plane admin subnet for `virtual_ip_address`.
+  IPv4 address in the control-plane admin subnet for `virtual_ip_address`. For a
+  dual-stack cluster, or to use a host name for the API endpoint, see
+  [Configure Dual-Stack Service Kubernetes](configure_kubernetes_dual_stack.md).
 - To deploy PowerScale CSI, set `enable_powerscale_csi: true` on the deployed
   `service_k8s_cluster` and provide its secret and values file paths.
 
@@ -106,6 +108,11 @@ etcd data.
    overlap the primary or additional admin networks or the InfiniBand network.
    The external pool must exclude OIM addresses, mapped `ADMIN_IP`, `BMC_IP`,
    and `IB_IP` values, and every configured DHCP range.
+
+   On a flat admin network, you can add an IPv6 CIDR to the service and pod
+   ranges, use `pod_external_ip_ranges` for IPv4 and IPv6 load-balancer pools,
+   and set `virtual_ip_address` to a host name. See
+   [Configure Dual-Stack Service Kubernetes](configure_kubernetes_dual_stack.md).
 
 3. Configure the NFS mount. Replace the source placeholder with a reachable
    export.

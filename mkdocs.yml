@@ -208,6 +208,7 @@ nav:
       - Deploy PowerScale CSI: HowTo/orchestrator/deploy_powerscale_csi.md
       - Configure Kafka on Local Storage: HowTo/orchestrator/configure_kafka_local_storage.md
       - Configure Kubernetes HA: HowTo/orchestrator/configure_kubernetes_ha.md
+      - Configure Dual-Stack Service Kubernetes: HowTo/orchestrator/configure_kubernetes_dual_stack.md
       - Configure Kernel Version Override: HowTo/orchestrator/configure_kernel_version_override.md
       - Configure Slurm: HowTo/orchestrator/configure_slurm.md
       - Custom UCX and OpenMPI Setup: HowTo/orchestrator/custom_ucx_openmpi_setup.md

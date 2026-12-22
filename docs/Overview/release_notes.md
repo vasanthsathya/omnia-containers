@@ -2,6 +2,12 @@
 
 This page summarizes the features, enhancements, and changes introduced in each Omnia release.
 
+## Omnia v2.3.0.0-rc5
+
+| Feature | Description |
+| --- | --- |
+| **Dual-Stack Service Kubernetes** | The service Kubernetes cluster can now run dual-stack (IPv4 and IPv6) on a flat admin network. `k8s_service_addresses` and `k8s_pod_network_cidr` accept an IPv4 range followed by an IPv6 range, and `pod_external_ip_ranges` defines IPv4 and IPv6 MetalLB pools (it takes precedence over `pod_external_ip_range`). `virtual_ip_address` now accepts an IPv4 address, a dual-stack pair (IPv4 first), or a host name, and rejects an IPv6-only VIP. The optional `k8s_vip_hostname` names the cluster API endpoint (default `k8s-api.<cluster_domain>`). Omnia registers the host name in OpenCHAMI CoreDNS, adds it to `/etc/hosts` on every cluster node, and checks the endpoint with a TLS health probe before nodes join. IPv4-only clusters keep working, and IPv4 stays the default family. IPv6 on multi-subnet Kubernetes clusters is not supported. For more information, see [Configure Dual-Stack Service Kubernetes](../HowTo/orchestrator/configure_kubernetes_dual_stack.md). |
+
 ## Omnia v2.3.0.0-rc4
 
 | Feature | Description |

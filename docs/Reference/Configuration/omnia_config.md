@@ -96,12 +96,27 @@ groups, the item selected with `deployment: true` must define a nonempty
 `nfs_storage_name` that exists in `storage_config.yml`. Retained entries with
 `deployment: false` are not deployed and need not define that storage name.
 
-For the deployed cluster, `pod_external_ip_range`, `k8s_service_addresses`,
-and `k8s_pod_network_cidr` must be valid, mutually non-overlapping IPv4
-ranges. The service and pod CIDRs must be canonical networks and must not
+For the deployed cluster, `pod_external_ip_range` (or `pod_external_ip_ranges`),
+`k8s_service_addresses`, and `k8s_pod_network_cidr` must be valid, mutually
+non-overlapping ranges. Each is IPv4, or IPv4 and IPv6 for a dual-stack cluster. The service and pod CIDRs must be canonical networks and must not
 overlap a physical network in `network_spec.yml`. The external pool must not
 overlap a DHCP pool or contain an OIM address or any `ADMIN_IP`, `BMC_IP`, or
 `IB_IP` from the PXE mapping file.
+
+### Dual-stack and cluster endpoint settings
+
+On a flat admin network, the service Kubernetes cluster can run dual-stack. The
+following settings change for dual-stack. IPv4-only values stay valid.
+
+| Parameter | Description |
+|---|---|
+| `k8s_service_addresses`, `k8s_pod_network_cidr` | One IPv4 CIDR, or an IPv4 CIDR followed by an IPv6 CIDR, separated by a comma. IPv4 is the default family. |
+| `virtual_ip_address` | The cluster API endpoint. An IPv4 address, a dual-stack comma-separated pair (`<ipv4_vip>,<ipv6_vip>`, IPv4 first), or a pre-configured host name that resolves to at least an IPv4 address. An IPv6-only VIP, or a host name that resolves only to IPv6, is rejected. There is no separate IPv6 endpoint field. When you supply a dual-stack pair, the IPv6 VIP must be a usable unicast address (global-unicast or ULA `fc00::/7`). Link-local (`fe80::/10`), loopback (`::1`), multicast, unspecified (`::`), and IPv4-mapped addresses are rejected. The IPv6 VIP must also sit within one of the IPv6 subnets declared for `admin_network` in `network_spec.yml`, so an admin IPv6 prefix must be configured. |
+| `k8s_vip_hostname` | Optional. Host name of the cluster API endpoint. The default is `k8s-api.<cluster_domain>`, where the cluster domain comes from `SYSTEM_DOMAIN_NAME`. |
+| `pod_external_ip_ranges` | Optional list of MetalLB pools. Each entry has `name`, `auto_assign` (boolean), and `addresses` (IPv4 start-end ranges and IPv6 CIDR blocks). It takes precedence over `pod_external_ip_range`. When both are set, Omnia ignores `pod_external_ip_range` and logs a warning. |
+
+For the behavior, the endpoint checks, and a complete example, see
+[Configure Dual-Stack Service Kubernetes](../../HowTo/orchestrator/configure_kubernetes_dual_stack.md).
 
 The `k8s_bootstrap_token_ttl` parameter controls the duration for which
 kubeadm bootstrap tokens remain valid. Bootstrap tokens are used by worker and
@@ -176,7 +191,8 @@ service_k8s_cluster:
     k8s_crio_storage_size: "20G"
     k8s_bootstrap_token_ttl: "2h"  # Optional: Duration for bootstrap token validity (e.g., "1h", "2h", "24h")
     enable_k8s_ha: false  # Required when Kubernetes nodes are in PXE mapping
-    virtual_ip_address: "172.16.107.1"  # Valid IPv4 in control-plane subnet, used by kube-vip
+    virtual_ip_address: "172.16.107.1"  # IPv4, "<ipv4>,<ipv6>" pair (IPv4 first), or host name; IPv6-only is rejected; used by kube-vip
+    # k8s_vip_hostname: "k8s-api.example.com"  # Optional; default k8s-api.<cluster_domain>
     csi_powerscale_driver_secret_file_path: ""
     csi_powerscale_driver_values_file_path: ""
     csi_powerscale_mount_options: "rsize=1044480,wsize=1044480,nosharecache"  # Optional. Set "" to use NFS client defaults

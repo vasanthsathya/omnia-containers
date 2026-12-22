@@ -163,6 +163,93 @@ Issues related to the Kubernetes service cluster, including image pulls, pod sch
     kubectl rollout restart deployment coredns -n kube-system
     ```
 
+## The Cluster API Endpoint Does Not Resolve or Does Not Answer
+
+???+ note "Symptom"
+
+    - Input validation fails before any change. The message names
+      `virtual_ip_address` and states that the name does not resolve, or names the
+      node class that cannot resolve it.
+    - The run stops before the first control-plane or worker join. The message names
+      the address family that did not answer the TLS check on
+      `https://<host name>:6443/livez`.
+
+??? note "Cause"
+
+    - `virtual_ip_address` is a host name that is not published by Omnia and that
+      your site DNS does not resolve, or cluster DNS is disabled
+      (`dns_enabled: false`) and the nodes have no `/etc/hosts` entry for it.
+    - `virtual_ip_address` is an IPv6-only address, or a host name that resolves only to IPv6. IPv6-only clusters are not supported.
+    - `virtual_ip_address` is a host name and `k8s_vip_hostname` is set to a different name.
+    - kube-vip does not answer on a declared family, for example when the VIP is
+      already in use or is not on the admin subnet.
+
+??? note "Resolution"
+
+    1. Check the name from the OIM and from a Kubernetes node:
+
+        ```bash title="Run on: OIM and Kubernetes node"
+        getent ahosts <cluster-api-host-name>
+        ```
+
+    2. Publish the name on your site DNS, enter an IP address in
+       `virtual_ip_address`, remove the conflicting `k8s_vip_hostname`, or add the entry to `/etc/hosts` on the OIM and the
+       nodes when cluster DNS is disabled.
+    3. Check each family on a control-plane node:
+
+        ```bash title="Run on: control-plane node"
+        curl -4 --cacert /etc/kubernetes/pki/ca.crt -s -o /dev/null -w '%{http_code}\n' https://<cluster-api-host-name>:6443/livez
+        curl -6 --cacert /etc/kubernetes/pki/ca.crt -s -o /dev/null -w '%{http_code}\n' https://<cluster-api-host-name>:6443/livez
+        ```
+
+    4. Correct `virtual_ip_address` or the network configuration, and rerun the
+       `validate` phase.
+
+## Dual-Stack Ranges Are Rejected or the IPv6 Pool Is Missing
+
+???+ note "Symptom"
+
+    - Validation fails and names `k8s_service_addresses`, `k8s_pod_network_cidr`,
+      `pod_external_ip_ranges`, or `pod_external_ip_range`, and the rule that failed.
+    - The run fails before any application is installed and names the missing CNI
+      address pool of an enabled IP family.
+    - A validation warning states that `pod_external_ip_range` is ignored.
+
+??? note "Cause"
+
+    - An IPv6 range overlaps the node network, another range, or a pool, or has an
+      invalid prefix.
+    - The IPv4 range is not listed first.
+    - Both `pod_external_ip_ranges` and `pod_external_ip_range` are set.
+      `pod_external_ip_ranges` takes precedence, and the two are never merged.
+
+??? note "Resolution"
+
+    1. List the IPv4 range first and the IPv6 range second, separated by a comma.
+    2. Use ranges that do not overlap each other, the node network, or any pool.
+    3. Remove `pod_external_ip_range` when you use `pod_external_ip_ranges`.
+    4. Rerun the `validate` phase.
+
+## A Service Has No IPv6 Address
+
+???+ note "Symptom"
+
+    A Service shows only an IPv4 cluster IP, or a `LoadBalancer` Service has no IPv6
+    external address.
+
+??? note "Cause"
+
+    - A Service is IPv4 only unless it asks for both families.
+    - The Service address is outside the declared pools.
+    - The application does not support IPv6.
+
+??? note "Resolution"
+
+    1. Set `ipFamilyPolicy: PreferDualStack` or `RequireDualStack` on the Service.
+    2. Check that `pod_external_ip_ranges` contains an IPv6 CIDR for the pool. The
+       event of an unassigned Service names the pool.
+    3. Applications without IPv6 support stay on IPv4.
+
 ## PowerScale SmartConnect DNS Resolution Issues
 
 ???+ note "Symptom"
