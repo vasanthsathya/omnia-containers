@@ -46,38 +46,41 @@ ETCD storage is on NFS unless you declare a local disk for it. To store ETCD on 
 
 ### Control plane disk alignment
 
-When `local_storage` declares an `etcd` entry, every node in the
-`service_kube_control_plane` group needs the dedicated local disk.
+Every node that an `etcd` `node_overrides` item names must be a control plane node in the PXE mapping file. Input validation reads `pxe_mapping_file.csv` and requires that:
 
-Every IP address in the `node_overrides` of an `etcd` entry must be mapped to a
-control plane group in `pxe_mapping_file.csv`. If an address is mapped to
-`service_kube_node`, input validation stops with the message
-`storage_config.yml: node_overrides '<IP>' in 'etcd_disk' is not in group 'service_kube_control_plane'`.
+- The `node` IP address of each override in a `purpose: etcd` entry appears in the `ADMIN_IP` column of `pxe_mapping_file.csv`.
+- The `FUNCTIONAL_GROUP_NAME` of that row belongs to the groups in the entry's `functional_group_prefix`, normally `service_kube_control_plane`.
 
-To move a role between physical nodes, for example to use a server with a BOSS
-card as a control plane node instead of a worker:
+If a node does not meet these rules, validation stops before any node changes with a message like this one:
 
-1. In `pxe_mapping_file.csv`, assign the node to `service_kube_control_plane`.
-2. In `storage_config.yml`, update the `node_overrides` of the `etcd` entry to
-   the admin IP address of the new control plane node.
-3. Validate the inputs before you provision:
+```text
+storage_config.yml: node_overrides '10.60.0.21' in 'etcd_disk' is not in group 'service_kube_control_plane'.
+```
 
-    ```bash title="Run on: OIM"
-    ./omnia.sh --run orchestrator --tags validate
-    ```
+This happens when you change the role of a node in the PXE mapping file, for example when you swap a control plane node and a worker node, but leave the old `node_overrides` in `storage_config.yml`. To swap the roles of two nodes:
+
+1. In `pxe_mapping_file.csv`, change the `FUNCTIONAL_GROUP_NAME` of both nodes.
+2. In `storage_config.yml`, remove the `node_overrides` item of the node that is no longer a control plane node from the `etcd` entry. Add an item for the node that becomes a control plane node, with the `disk_id` or `slot` of its ETCD disk.
+3. Do the same in the `kafka` entry for the nodes that move to or from the worker group.
+4. Run the Orchestrator `validate` operation and fix every reported error before you provision the nodes. See [Set up Service Kubernetes](../../HowTo/orchestrator/deploy_kubernetes.md).
+
+!!! note
+
+    This check runs only when the PXE mapping file exists and is valid. An ETCD disk and a Kafka disk on one node must be separate disks.
 
 ### ETCD disk layout
 
-Orchestrator places the local ETCD disk in the LVM volume group
-`omnia-etcd-vg`:
+When a `purpose: etcd` entry is declared, Orchestrator uses the whole ETCD disk as one LVM physical volume:
 
-- Without `extra_mounts`, the logical volume `etcd_lv0` uses 100% of the volume
-  group and is mounted at `/var/lib/etcd`.
-- With `extra_mounts`, `etcd_lv0` uses the remaining percentage. The additional
-  logical volumes are mounted with `nofail` unless you set other mount options.
-  See [Extra mounts on the ETCD disk](../Configuration/storage_config.md#extra-mounts-on-the-etcd-disk).
-- When a node restarts, it activates the volume group and mounts the existing
-  volumes. It does not format the disk again or remove data.
+| Item | Value |
+|---|---|
+| Volume group | `omnia-etcd-vg` |
+| ETCD logical volume | `etcd_lv0`, mounted at `/var/lib/etcd` |
+| Extra logical volumes | `extra_lv1`, `extra_lv2`, and so on, or the `name` that you set, one for each `extra_mounts` item |
+
+- Without `extra_mounts`, `etcd_lv0` uses 100 percent of the disk.
+- With `extra_mounts`, each extra mount uses its `percentage`. If you omit `percentage` on every item, the disk is split equally across ETCD and the extra mounts. `etcd_lv0` keeps the rest. See [Extra mounts on the ETCD disk](../Configuration/storage_config.md#extra-mounts-on-the-etcd-disk).
+- Orchestrator writes `/etc/fstab` entries for every logical volume. After a reboot, the node reactivates `omnia-etcd-vg` and remounts the volumes. A reboot never wipes the disk.
 
 ## Shared Storage Requirements
 
