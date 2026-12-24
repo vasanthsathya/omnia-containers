@@ -350,6 +350,48 @@ synchronization.
         `always` and set `caching` to `false` for the EPEL repository so that
         Pulp synchronizes its content for offline use.
 
+## EPEL Package Download Fails with HTTP 404
+
+???+ note "Symptom"
+
+    Package downloads from EPEL fail with HTTP 404 during node provisioning or driver installation (such as DOCA/OFED):
+
+    ```text
+    ClientResponseError: 404, message='Not Found',
+    url='https://dl.fedoraproject.org/pub/epel/10.2/Everything/x86_64/Packages/d/dkms-3.4.4-1.el10_2.noarch.rpm'
+    ```
+
+??? note "Cause"
+
+    In EPEL 10, when a newer RHEL minor version is released, older minor releases (e.g., 10.0, 10.1, 10.2) reach End-of-Life. Fedora moves them to `archives.fedoraproject.org` and removes the package tree from `dl.fedoraproject.org`.
+
+??? note "Resolution"
+
+    Update `repo_manager_config.yml` on the OIM host:
+
+    **For standard RHEL 10 clusters (Recommended):**
+    Use the active symlink that automatically follows the latest release:
+
+    ```yaml
+    epel:
+      url: "https://dl.fedoraproject.org/pub/epel/10/Everything/x86_64/"
+    ```
+
+    **For nodes pinned to an older minor version (e.g., RHEL 10.2):**
+    Use the permanent Fedora archive:
+
+    ```yaml
+    epel:
+      url: "https://archives.fedoraproject.org/pub/archive/epel/10.2/Everything/x86_64/"
+    ```
+
+    After updating the URL, resync the repository:
+
+    ```bash title="Run on: OIM host"
+    cd <OMNIA_SOURCE_PATH>/src/main
+    ./omnia.sh --run repo_manager --tags download
+    ```
+
 ## CRI-O repository URL is unreachable from OIM
 
 ???+ note "Symptom"
