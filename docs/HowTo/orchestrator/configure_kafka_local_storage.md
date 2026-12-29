@@ -94,12 +94,9 @@ Kafka pods on local storage run as user and group ID 1001, and the pod
 
 ### Discover the disks before you configure
 
-Before you write `storage_config.yml`, you can list the block devices, PCIe
-slots, and serial numbers of the nodes with the Omnia disk discovery utility.
+Before you write `storage_config.yml`, you can list the block devices, PCIe slots, and serial numbers of the nodes with the Omnia disk discovery utility. You need the values for `disk_id`, `slot`, and `target_id` in `storage_config.yml`.
 
-1. In a stateless PXE environment, the storage controller drivers can be
-   unloaded when the node boots. Make sure the drivers are loaded on each target
-   node:
+1. In a stateless PXE environment, the storage controller drivers can be unloaded when the node boots. Make sure the drivers are loaded on each target node:
 
     ```bash title="Run on: each target node"
     modprobe megaraid_sas   # PERC and other LSI RAID controllers
@@ -125,8 +122,39 @@ slots, and serial numbers of the nodes with the Omnia disk discovery utility.
       /dev/sda   446.6 GB  SSD    Slot 8      0        <disk_serial_or_id>          <controller_model>
     ```
 
-3. In `node_overrides`, select the disk either by its serial number or WWN
-   (`disk_id`), or by the PCIe slot and target ID (`slot: 8`, `target_id: 0`).
+3. In `node_overrides`, select the disk either by its serial number or WWN (`disk_id`), or by the PCIe slot and target ID (`slot: 8`, `target_id: 0`). See [Select a disk by hardware slot](../../Reference/Configuration/storage_config.md#select-a-disk-by-hardware-slot).
+
+#### Find the values manually
+
+If you cannot run the utility, find the same values on a node that has the same hardware as the nodes you will provision, for example from a booted Linux image or an existing node of the same model. These are the same `lsblk`, `dmidecode`, and `lspci` queries that the node runs through `local-disk-prep.sh` when it resolves a disk at first boot.
+
+1. Load the kernel storage drivers as in step 1 of the previous procedure.
+
+2. List the disks with their serial numbers, WWNs, and SCSI addresses:
+
+    ```bash title="Run on: Node to inspect"
+    lsblk -d -o NAME,TYPE,SIZE,MODEL,SERIAL,WWN,TRAN,HCTL
+    ```
+
+    - `SERIAL` and `WWN` are the values for `disk_id`. Set `disk_identity` to `serial` or `wwn` to match.
+    - `HCTL` is `host:channel:target:lun`. The third number is the SCSI target ID, which is the value for `target_id`.
+
+3. Find the PCIe slot of the controller:
+
+    ```bash title="Run on: Node to inspect"
+    dmidecode -t slot
+    lspci -D | grep -i -E "raid|sas|sata|nvme|non-volatile"
+    ```
+
+    In the `dmidecode` output, find the slot whose `Designation` is `PCIe Slot <n>` (or whose `ID` is `<n>`). Its `Bus Address` is the PCIe address of the controller that `lspci` lists. The slot number `<n>` is the value for `slot`.
+
+4. Confirm which controller serves a disk. The path of the disk under `/sys/block` contains the PCIe address of its controller and the SCSI target:
+
+    ```bash title="Run on: Node to inspect"
+    readlink -f /sys/block/<disk_name>
+    ```
+
+5. Enter the values in `storage_config.yml`. Use `slot` and `target_id` when the serial number is not known before the node boots, and `disk_id` when you know it. See [Select a disk by hardware slot](../../Reference/Configuration/storage_config.md#select-a-disk-by-hardware-slot).
 
 ### Configure `storage_config.yml`
 
@@ -442,30 +470,25 @@ See [Kafka local storage issues](../../Operations/kafka_local_storage_runbook.md
 
 ### A node receives the Kafka label late
 
-When a worker prepares its Kafka disk, `local-disk-prep.sh` writes
-`status-<node_ip>.json` with `"result": "ok"` to the `local_disk_mapping`
-directory under the `nfs_k8s` mount point. The label
-`omnia.dell.com/kafka-storage=true` is applied afterwards by
-`local-disk-prep.sh --label-only`. That step needs the node to have completed
-`kubeadm join` and to have a working `/etc/kubernetes/kubelet.conf`. If the join
-is delayed, for example by network latency, the label is applied late.
+When a worker prepares its Kafka disk, `local-disk-prep.sh` writes `status-<node_ip>.json` with `"result": "ok"` to the `local_disk_mapping` directory under the `nfs_k8s` mount point. The label `omnia.dell.com/kafka-storage=true` is applied afterwards by `local-disk-prep.sh --label-only`. That step needs the node to have completed `kubeadm join` and to have a working `/etc/kubernetes/kubelet.conf`. If the join is delayed, for example by network latency, the label is applied late. The node then prepares its disk but Kafka does not schedule on it.
 
-1. Check that the node joined Kubernetes:
-
-    ```bash title="Run on: OIM or Kubernetes control plane"
-    kubectl get node <node_ip>
-    ```
-
-2. Check the status file of the node:
+1. On the OIM, confirm that the disk is prepared. Use the mount point of the `nfs_k8s` entry:
 
     ```bash title="Run on: OIM"
     cat <nfs_k8s_mount_point>/local_disk_mapping/status-<node_ip>.json
     ```
 
-3. If the node is `Ready` and the result is `ok` but the label is missing, apply
-   the label on the node:
+    Continue only if `"result"` is `"ok"` and `"purpose"` is `"kafka"`. If the result is `failed`, fix the `reason` first.
 
-    ```bash title="Run on: the affected node"
+2. On the control plane, confirm that the node has joined and is `Ready`, and that it has no label:
+
+    ```bash title="Run on: Kubernetes control plane"
+    kubectl get node <node_name> -L omnia.dell.com/kafka-storage
+    ```
+
+3. If the node is `Ready` and the result is `ok` but the label is missing, apply the label on the node. The script reads `status-<node_ip>.json` and sets the label only when the status is `ok`:
+
+    ```bash title="Run on: Kafka worker node"
     /usr/local/bin/local-disk-prep.sh \
       --label-only \
       --purpose kafka \
@@ -474,5 +497,10 @@ is delayed, for example by network latency, the label is applied late.
       --status-dir <nfs_k8s_mount_point>/local_disk_mapping
     ```
 
-    `<entry_name>` is the `name` of the `purpose: kafka` entry in
-    `storage_config.yml`.
+    `<entry_name>` is the `name` of the `purpose: kafka` entry in `storage_config.yml`. `<node_ip>` is the admin IP address of the node. The script retries until the Node object can be read.
+
+4. Verify the label:
+
+    ```bash title="Run on: Kubernetes control plane"
+    kubectl get nodes -l omnia.dell.com/kafka-storage=true
+    ```
