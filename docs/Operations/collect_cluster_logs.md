@@ -16,8 +16,9 @@ before the archive is created.
 
 - Initialize the Utils module so that `collect_pxe.yml` is staged under
   `$OMNIA_DATA_PATH/utils/input/$OMNIA_PROJECT_NAME/`.
-- Ensure the OIM can reach and authenticate to every administrative IP listed
-  in `collect_pxe.yml` through SSH.
+- Ensure the OIM can reach and authenticate to every node address listed in
+  `collect_pxe.yml` through SSH. For the accepted address forms, see
+  [collect_pxe.yml](../Reference/Configuration/collect_pxe.md#accepted-node-address-forms).
 - Ensure the Utils output directory is writable and has enough space for the
   collected logs.
 - Add only the functional groups supported by the source input template.
@@ -36,7 +37,7 @@ before the archive is created.
     vi "$OMNIA_DATA_PATH/utils/input/$OMNIA_PROJECT_NAME/collect_pxe.yml"
     ```
 
-3. Add administrative IP addresses under the applicable functional groups:
+3. Add node addresses under the applicable functional groups:
 
     ```yaml title="collect_pxe.yml"
     service_kube_control_plane_rhel_10_0_x86_64:
@@ -82,8 +83,8 @@ one collection group.
 ### Flexible functional groups
 
 To collect logs from a flexible group, add its full name, for example
-`fg_webserver_rhel_10_2_x86_64`, to `collect_pxe.yml` with the administrative IP
-addresses of its nodes:
+`fg_webserver_rhel_10_2_x86_64`, to `collect_pxe.yml` with the addresses of its
+nodes:
 
 ```yaml title="collect_pxe.yml"
 fg_webserver_rhel_10_2_x86_64:
@@ -164,8 +165,8 @@ warnings.
 
 - **`collect_pxe.yml` is missing**: Run `./omnia.sh -i utils` from `src/main`
   and edit the staged file in the active project input directory.
-- **A node is marked unreachable**: Verify its administrative IP and SSH
-  access from the OIM. Collection continues for other nodes and records the
+- **A node is marked unreachable**: Verify its address in `collect_pxe.yml`
+  and SSH access from the OIM. Collection continues for other nodes and records the
   failure in the archive metadata.
 - **A log path is missing**: Review the warning in `metadata.json`. Missing
   source files and directories do not stop collection for other sources.

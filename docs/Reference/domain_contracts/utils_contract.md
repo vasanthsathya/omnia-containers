@@ -139,7 +139,11 @@ command-line path overrides can read them from other locations.
 
 The utility selects the first host in a `slurm_control_node_*` functional
 group as the controller. It selects CSV parsing for a `.csv` mapping filename
-and YAML parsing for every other extension.
+and YAML parsing for every other extension. The CSV file supplies the address
+in the `ADMIN_IPV4` column, or in the deprecated `ADMIN_IP` column. The YAML
+file supplies the IPv4 address named `management`, or the first IPv4 address of
+the node. The utility ignores IPv6 values. For details, see
+[Mapping file format](../Configuration/slurm_config_util_config.md#mapping-file-format).
 
 The backup destination is selected from command-line `slurm_backup_path`,
 configuration `slurm_backup_path`, `OMNIA_BACKUP_PATH`, or the following

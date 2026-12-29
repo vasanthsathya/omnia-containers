@@ -33,9 +33,9 @@ During ISO creation, `custom_iso_path` must meet these requirements:
 
 | Parameter | Source value | Description |
 |---|---|---|
-| `target_bmc_ip` | Empty | iDRAC/BMC IPv4 address; required for deployment. |
+| `target_bmc_ipv4` | Empty | iDRAC/BMC IPv4 address; required for deployment. Deprecated alias: `target_bmc_ip`. |
 | `target_hostname` | Empty | Hostname assigned by Kickstart; required for a usable generated static-network configuration. |
-| `target_admin_ip` | Empty | Admin-network IP assigned by Kickstart and used for SSH verification; required for build, Kickstart generation, and deployment. |
+| `target_admin_ipv4` | Empty | Admin-network IPv4 address assigned by Kickstart and used for SSH verification; required for build, Kickstart generation, and deployment. Deprecated alias: `target_admin_ip`. |
 | `target_architecture` | Empty | `x86_64` or `aarch64`; set this explicitly when the source ISO filename does not contain the architecture. |
 | `network_device` | Empty | Installation NIC; empty uses the first active link. For a PowerEdge XE8712 `aarch64` node, use `enP6s3f0np0`. |
 | `netmask` | `255.255.255.0` | Target network mask. |
@@ -44,6 +44,22 @@ During ISO creation, `custom_iso_path` must meet these requirements:
 | `ssh_public_key_path` | Empty | Public key injected into kickstart; empty defaults to `/root/.ssh/id_rsa.pub`. |
 | `install_disk` | `sda` | Target installation disk. For a PowerEdge XE8712 `aarch64` node, use `nvme0n1`. |
 | `timezone` | `UTC` | Installed operating-system timezone. |
+
+### Deprecated parameter names
+
+The workflow still accepts the previous names of the two address parameters.
+The previous names are deprecated and will be removed in a future release. The
+installed-OS network settings stay IPv4.
+
+| Deprecated name | Replacement | Behavior |
+|---|---|---|
+| `target_bmc_ip` | `target_bmc_ipv4` | Validation passes and prints a deprecation warning that names the replacement. |
+| `target_admin_ip` | `target_admin_ipv4` | Validation passes and prints a deprecation warning that names the replacement. |
+
+If you set a deprecated name and its replacement to different values,
+validation fails and names both parameters. Remove the deprecated name and keep
+the replacement. Both parameters must hold a valid IPv4 address. The
+`gateway` and `dns_server` parameters keep their names.
 
 ## Execution controls
 
@@ -66,9 +82,9 @@ kickstart_delivery_method: embedded
 kickstart_file: ""
 kickstart_template: rhel10
 
-target_bmc_ip: "192.0.2.101"
+target_bmc_ipv4: "192.0.2.101"
 target_hostname: "compute-01"
-target_admin_ip: "192.0.2.201"
+target_admin_ipv4: "192.0.2.201"
 target_architecture: "x86_64"
 network_device: ""
 netmask: "255.255.255.0"

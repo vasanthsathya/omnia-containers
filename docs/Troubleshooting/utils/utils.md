@@ -48,12 +48,37 @@ Slurm configuration management, and cleanup workflows. The Utils Ansible log is
 
 ??? note "Resolution"
 
-    1. Verify that the administrative IP in `collect_pxe.yml` is correct.
+    1. Verify that the node address in `collect_pxe.yml` is correct.
     2. Confirm passwordless SSH access from the OIM to the affected node.
     3. Review the warning records in `metadata.json` for unreachable nodes,
        missing sources, or collection errors.
     4. Correct the reported issue and rerun
        `./omnia.sh --run utils --tags collect`.
+
+## A node address in collect_pxe.yml is not valid
+
+???+ note "Symptom"
+
+    Validation fails with `collect_pxe_config: '<value>' is not a valid node
+    address`, `contains invalid node address`, or `contains reserved IP
+    address`.
+
+??? note "Resolution"
+
+    1. Replace the reported value with a DNS hostname (RFC 1123), an IPv4
+       address, or an IPv6 address.
+    2. Use only global unicast (`2000::/3`) or unique-local (`fc00::/7`) IPv6
+       addresses. Link-local, loopback, multicast, unspecified, IPv4-mapped,
+       site-local, and IETF-reserved addresses fail validation.
+    3. Do not use IPv4 loopback, `0.0.0.0`, or `255.255.255.255`.
+    4. Rerun `./omnia.sh --run utils --tags collect`.
+
+    The role-level check reports only the first invalid value. The input
+    validator names every group and value that is not valid. Correct all
+    reported values before you rerun.
+
+    For the accepted forms, see
+    [collect_pxe.yml](../../Reference/Configuration/collect_pxe.md#accepted-node-address-forms).
 
 ## General Utils cleanup removes stored Slurm backups
 
@@ -102,12 +127,37 @@ Slurm configuration management, and cleanup workflows. The Utils Ansible log is
 ??? note "Resolution"
 
     1. For `nodes_slurm.yaml`, confirm that at least one node's `group` begins
-       with `slurm_control_node_` and includes its administrative IP.
+       with `slurm_control_node_` and has an IPv4 admin address.
     2. For `pxe_mapping_file.csv`, confirm that `FUNCTIONAL_GROUP_NAME`,
-       `HOSTNAME`, and `ADMIN_IP` are populated for a
-       `slurm_control_node_*` row.
+       `HOSTNAME`, and `ADMIN_IPV4` (or the deprecated `ADMIN_IP`) are
+       populated for a `slurm_control_node_*` row.
     3. Correct `pxe_mapping_path` when the wrong mapping was selected and rerun
        the operation.
+
+## PXE mapping file validation fails
+
+???+ note "Symptom"
+
+    A Slurm configuration operation stops with a message that starts with
+    `PXE mapping file <path>`, or shows a warning about the `ADMIN_IP` column.
+    The message ends with `No Slurm configuration was changed.`, except for the
+    controller-group message, which is shown in the previous entry.
+
+??? note "Resolution"
+
+    | Message | Cause | Resolution |
+    |---|---|---|
+    | `has both 'ADMIN_IP' and 'ADMIN_IPV4' columns. Remove 'ADMIN_IP' (deprecated) and keep 'ADMIN_IPV4'.` | The header mixes the previous and the new column names. | Delete the `ADMIN_IP` column, or use the file as the Orchestrator wrote it. |
+    | `has neither an 'ADMIN_IPV4' nor an 'ADMIN_IP' column. Found columns: <list>.` | The CSV file has no admin address column. | Use the Orchestrator `pxe_mapping_file.csv`. |
+    | `is missing the required column(s): <list>.` | `HOSTNAME` or `FUNCTIONAL_GROUP_NAME` is missing. | Add the column. |
+    | `column '<column>' must hold an IPv4 address for every node. Invalid value(s): <node>='<value>'.` | A CSV node has an IPv6, malformed, or empty admin address. | Enter a valid IPv4 address for each node that the message lists. |
+    | `node(s) <names> have no IPv4 admin address (address name 'management' or any IPv4 address). An IPv4 admin address is required.` | A YAML node has no IPv4 address. | Add an IPv4 address named `management` to each node that the message lists. |
+    | `has no 'nodes' list.` | The YAML file has no `nodes` list. | Use the generated `nodes_slurm.yaml`. |
+    | `node(s) at position(s) <numbers> of the 'nodes' list have no 'name' or no 'group'.` | A YAML node is incomplete. | Add `name` and `group` to the nodes at the listed positions. |
+    | `DEPRECATION WARNING: the 'ADMIN_IP' column of <path> is deprecated and will be removed in a future release. Use 'ADMIN_IPV4' instead.` | The file uses the previous header. The run continues. | Rename the column to `ADMIN_IPV4`. |
+
+    For the accepted headers and address selection, see
+    [Mapping file format](../../Reference/Configuration/slurm_config_util_config.md#mapping-file-format).
 
 ## Slurm backup destination fails
 
@@ -266,10 +316,113 @@ Slurm configuration management, and cleanup workflows. The Utils Ansible log is
 ??? note "Resolution"
 
     1. Check the iDRAC virtual console and one-time virtual-CD boot status.
-    2. Verify `target_admin_ip`, `network_device`, netmask, gateway, and DNS.
+    2. Verify `target_admin_ipv4`, `network_device`, netmask, gateway, and DNS.
     3. Confirm the injected root public key is correct.
     4. Increase `ssh_verify_retries` or `ssh_verify_delay` when installation
        needs more time.
+
+## Deprecated install-OS parameter warning
+
+???+ note "Symptom"
+
+    Validation prints `DEPRECATION WARNING: 'target_bmc_ip' is deprecated` or
+    `DEPRECATION WARNING: 'target_admin_ip' is deprecated`.
+
+??? note "Resolution"
+
+    In `install_os_config.yml`, rename `target_bmc_ip` to `target_bmc_ipv4` and
+    `target_admin_ip` to `target_admin_ipv4`. The workflow continues to run
+    while the deprecated names are present.
+
+## Install-OS parameter names have different values
+
+???+ note "Symptom"
+
+    Validation fails with `install_os_config.yml has both 'target_bmc_ip' and
+    'target_bmc_ipv4' with different values` or the same message for
+    `target_admin_ip` and `target_admin_ipv4`.
+
+??? note "Resolution"
+
+    Remove the deprecated name (`target_bmc_ip` or `target_admin_ip`) and keep
+    the `target_bmc_ipv4` or `target_admin_ipv4` value that is correct. Both
+    parameters must hold a valid IPv4 address.
+
+## Registry host validation fails
+
+???+ note "Symptom"
+
+    Validation of `oci_image_ingest_config.yml` reports one of the following
+    (`<name>` is the registry name and `<host>` is the value that you set):
+
+    - `registries[<name>]: registry_host (or registry_hostname) must not
+      include a port; the port is given in registry_port`
+    - `registries[<name>]: registry_host '<host>' must be given without
+      brackets`
+    - `registries[<name>]: registry_host '<host>' is not allowed; a global
+      unicast or unique-local IPv6 address is required`
+    - `registries[<name>]: registry_host '<host>' is not a valid host name or
+      IP address`
+    - `registries[<name>]: 'registry_hostname' and 'registry_host' are both set
+      with different values. Remove 'registry_hostname' (deprecated) and keep
+      'registry_host'.`
+    - A warning: `registries[<name>]: 'registry_hostname' is deprecated; rename
+      it to 'registry_host'. 'registry_hostname' will be removed in a future
+      release.`
+
+??? note "Resolution"
+
+    | Message | Resolution |
+    |---|---|
+    | Must not include a port | Remove the port from `registry_host` and set `registry_port`. |
+    | Must be given without brackets | Enter the IPv6 address without brackets, for example `fd00::200`. |
+    | Is not allowed; a global unicast or unique-local IPv6 address is required | Use a global unicast (`2000::/3`) or unique-local (`fc00::/7`) IPv6 address. Link-local, loopback, multicast, and other IPv6 classes are not accepted. |
+    | Is not a valid host name or IP address | Correct the value. |
+    | Both names are set with different values | Remove `registry_hostname` and keep `registry_host`. |
+    | Deprecation warning | Rename `registry_hostname` to `registry_host`. The warning appears only when validation passes. |
+
+    For the accepted forms, see
+    [Registry settings](../../HowTo/utils/registry_automation.md#registry-settings).
+
+## S3 host_base validation fails
+
+???+ note "Symptom"
+
+    The `oci_image_ingest` precheck stops before it makes any change and
+    reports one of the following (`<path>` is the path of the `.s3cfg` file and
+    `<value>` is the `host_base` value):
+
+    - `Precheck failed: <path> key 'host_base' is empty or missing.`
+    - `Precheck failed: <path> key 'host_base' '<value>' is an unbracketed IPv6
+      address; an IPv6 host_base must be bracketed, for example
+      '[fd00::200]:9021'.`
+    - `Precheck failed: <path> key 'host_base' '<value>' is malformed.`
+
+??? note "Resolution"
+
+    | Message | Resolution |
+    |---|---|
+    | `host_base` is empty or missing | Run Image Build Manager with `--tags prepare` to create the file, or set `host_base`. |
+    | Unbracketed IPv6 address | Add the brackets, for example `[fd00::200]:9021`. |
+    | Malformed | Correct the value. An IPv6 address must be global unicast or unique-local. |
+
+    For the accepted forms, see
+    [S3 endpoint and boot endpoint](../../HowTo/utils/registry_automation.md#s3-endpoint-and-boot-endpoint).
+
+## Orchestrator rejects PXE boot after OCI ingest with an IPv6 S3 host
+
+???+ note "Symptom"
+
+    `s3_configurations.boot_endpoint_url` in `build_status.yml` is empty, and
+    the run output shows a `boot_endpoint_url reason` line. The Orchestrator
+    rejects PXE boot for the endpoint.
+
+??? note "Resolution"
+
+    Run Image Build Manager so that its `build_status.yml` carries an
+    IPv4-reachable `boot_endpoint_url`, and then rerun `oci_image_ingest`. For
+    details, see
+    [S3 endpoint and boot endpoint](../../HowTo/utils/registry_automation.md#s3-endpoint-and-boot-endpoint).
 
 ## Related documentation
 

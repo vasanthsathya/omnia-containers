@@ -108,9 +108,9 @@ The first installation run prompts for `bmc_username`, `bmc_password`, and
     kickstart_file: ""
     kickstart_template: rhel10
 
-    target_bmc_ip: "192.0.2.21"
+    target_bmc_ipv4: "192.0.2.21"
     target_hostname: "compute-01"
-    target_admin_ip: "192.0.2.31"
+    target_admin_ipv4: "192.0.2.31"
     target_architecture: "x86_64"
 
     network_device: "eno1"
@@ -272,9 +272,9 @@ file.
 | `kickstart_delivery_method` | No | `embedded` | Use `embedded` or `nfs` Kickstart delivery. |
 | `kickstart_file` | No | Empty | Optional user-provided Kickstart file. Missing root password and SSH-key directives are injected. |
 | `kickstart_template` | No | `rhel10` | Built-in Kickstart template name. |
-| `target_bmc_ip` | Deployment | -- | Target BMC/iDRAC IP address. |
+| `target_bmc_ipv4` | Deployment | -- | Target BMC/iDRAC IPv4 address. Deprecated alias: `target_bmc_ip`. |
 | `target_hostname` | Build and Kickstart generation | -- | Hostname written by Kickstart. The current validator does not reject an empty value, but the generated static-network configuration requires one. |
-| `target_admin_ip` | Build, Kickstart generation, and deployment | -- | Static OS address written by Kickstart and used as the post-install SSH-verification target. |
+| `target_admin_ipv4` | Build, Kickstart generation, and deployment | -- | Static OS IPv4 address written by Kickstart and used as the post-install SSH-verification target. Deprecated alias: `target_admin_ip`. |
 | `target_architecture` | No | Detected from ISO name | `x86_64` or `aarch64`. Set it explicitly when the ISO filename does not contain the architecture. |
 | `network_device` | No | First active link | Network interface used by Kickstart. For a PowerEdge XE8712 `aarch64` node, use `enP6s3f0np0`. |
 | `netmask` | No | `255.255.255.0` | Static network mask. |
@@ -288,6 +288,12 @@ file.
 | `ssh_verify_enabled` | No | `true` | Verify SSH after the BMC deployment operation. |
 | `ssh_verify_retries` | No | `60` | Multiplier used with `ssh_verify_delay` to calculate the SSH wait timeout. |
 | `ssh_verify_delay` | No | `30` | Initial delay in seconds before checking SSH; also used to calculate the total timeout. |
+
+The workflow still accepts `target_bmc_ip` and `target_admin_ip` as deprecated
+aliases and prints a deprecation warning that names the replacement. If you set
+an alias and its replacement to different values, validation fails. For more
+information, see
+[install_os_config.yml](../../Reference/Configuration/install_os_config.md#deprecated-parameter-names).
 
 ## Verification
 
@@ -303,7 +309,7 @@ file.
 3. When SSH verification is enabled, connect to the installed node:
 
     ```bash title="Run on: OIM host"
-    ssh root@<target_admin_ip>
+    ssh root@<target_admin_ipv4>
     ```
 
 4. Verify the operating system and architecture:
@@ -338,7 +344,7 @@ file.
   iDRAC console, disconnect any stale virtual media and confirm that a virtual
   CD is available as a one-time boot target.
 - **The installed node does not use the expected static IP**: Verify
-  `network_device`, `target_admin_ip`, `netmask`, `gateway`, and `dns_server`.
+  `network_device`, `target_admin_ipv4`, `netmask`, `gateway`, and `dns_server`.
   Rebuild the custom ISO after correcting any Kickstart-backed value.
 - **The target is already reachable**: Leave `force_reinstall: false` to protect
   an installed node, or set it to `true` only after confirming that the target

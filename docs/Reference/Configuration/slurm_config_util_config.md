@@ -19,7 +19,7 @@ from the active Omnia project.
 |---|---|---|---|---|
 | `omnia_config_path` | Absolute path | No | `$OMNIA_DATA_PATH/utils/input/$OMNIA_PROJECT_NAME/omnia_config.yml` | Omnia configuration containing `slurm_cluster` and its `nfs_storage_name`. |
 | `storage_config_path` | Absolute path | No | `$OMNIA_DATA_PATH/utils/input/$OMNIA_PROJECT_NAME/storage_config.yml` | Storage configuration containing the matching NFS entry in `mounts`. |
-| `pxe_mapping_path` | Absolute path | No | `$OMNIA_DATA_PATH/utils/input/$OMNIA_PROJECT_NAME/nodes_slurm.yaml` | YAML `nodes_slurm.yaml` or CSV `pxe_mapping_file.csv` used to find the first `slurm_control_node_*` controller. The format is selected from the filename extension (`.csv` selects CSV; every other extension selects YAML). |
+| `pxe_mapping_path` | Absolute path | No | `$OMNIA_DATA_PATH/utils/input/$OMNIA_PROJECT_NAME/nodes_slurm.yaml` | YAML `nodes_slurm.yaml` or CSV `pxe_mapping_file.csv` used to find the first `slurm_control_node_*` controller. The format is selected from the filename extension (`.csv` selects CSV; every other extension selects YAML). For the accepted headers and address selection, see [Mapping file format](#mapping-file-format). |
 | `slurm_share_dir_name` | String | No | `slurm` | Active configuration directory below the selected NFS `mount_point`. |
 | `slurm_backups_dir_name` | String | No | `slurm_backups` | Reserved directory-name setting. The current workflow selects its backup root through `slurm_backup_path`; do not use this field to change the backup destination. |
 | `nfs_storage_name` | String | No | First `slurm_cluster` entry's `nfs_storage_name` | Selects a specific `storage_config.yml` mount by name. |
@@ -70,6 +70,69 @@ By default, place the following files in
 Copy the files into the Utils input directory; do not create symbolic links.
 Alternatively, set the three path parameters in this file or pass them as
 command-line extra variables to read the source files from another location.
+
+## Mapping file format
+
+The utility reads one mapping file and uses it only to find the Slurm
+controller: the first node of the first `slurm_control_node_*` group, with its
+hostname and IPv4 address. The utility never uses an IPv6 value. For the full
+header of the Orchestrator mapping file, see
+[PXE mapping file](../SampleFiles/pxe_mapping_file.md).
+
+### CSV mapping file
+
+The utility reads the columns of `pxe_mapping_file.csv` by name, not by
+position.
+
+| Item | Rule |
+|---|---|
+| Admin address column | `ADMIN_IPV4`. The previous name `ADMIN_IP` is deprecated and will be removed in a future release. The utility accepts it and shows a warning. |
+| Required columns | `HOSTNAME`, `FUNCTIONAL_GROUP_NAME`, and `ADMIN_IPV4` or `ADMIN_IP`. |
+| Ignored columns | `ADMIN_IPV6`, `BMC_IPV4`, `BMC_IPV6`, `BMC_IP`, `IB_*`, and all other columns. |
+| Both `ADMIN_IP` and `ADMIN_IPV4` | The run fails before it changes anything. |
+| IPv6 columns absent | The file works. |
+| Admin address value | Every node must have a valid IPv4 address in the admin address column. An IPv6, malformed, or empty value fails. |
+
+The canonical header, as the Orchestrator writes it, is:
+
+```text title="Canonical header"
+FUNCTIONAL_GROUP_NAME,GROUP_NAME,SERVICE_TAG,PARENT_SERVICE_TAG,HOSTNAME,ADMIN_MAC,ADMIN_IPV4,BMC_MAC,BMC_IPV4,IB_NIC_NAME,IB_IPV4,IB_IPV6,ADMIN_IPV6,BMC_IPV6
+```
+
+The previous header is still accepted:
+
+```text title="Previous header"
+FUNCTIONAL_GROUP_NAME,GROUP_NAME,SERVICE_TAG,PARENT_SERVICE_TAG,HOSTNAME,ADMIN_MAC,ADMIN_IP,BMC_MAC,BMC_IP,IB_NIC_NAME,IB_IPV4,IB_IPV6
+```
+
+### YAML mapping file
+
+The `nodes_slurm.yaml` file lists each node with `ip_addrs` entries that have
+a `network` name. The utility selects the admin address in this order:
+
+1. The IPv4 entry named `management`.
+2. The first IPv4 address of the node, when no entry has that name.
+
+The utility ignores the `admin_ipv6` entry. A dual-stack node looks like this.
+The controller address is `192.0.2.103`, whatever the order of the two entries.
+
+```yaml title="nodes_slurm.yaml"
+nodes:
+  - name: slurm-control-node1
+    group: slurm_control_node_rhel_10_2_x86_64
+    interfaces:
+      - mac_addr: 10:70:FD:36:5F:4C
+        ip_addrs:
+          - network: management
+            ip_addr: 192.0.2.103
+          - network: admin_ipv6
+            ip_addr: fd00:10:43:1::102
+```
+
+All mapping checks run before any backup, cleanup, or rollback step. A failure
+leaves the Slurm configuration unchanged. For the error messages and their
+fixes, see
+[PXE mapping file validation fails](../../Troubleshooting/utils/utils.md#pxe-mapping-file-validation-fails).
 
 The backup destination uses a separate order:
 

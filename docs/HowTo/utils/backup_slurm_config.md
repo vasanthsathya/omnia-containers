@@ -34,6 +34,10 @@ Run one operation tag at a time:
   The default mapping is
   `$OMNIA_DATA_PATH/utils/input/$OMNIA_PROJECT_NAME/nodes_slurm.yaml`. A CSV
   `pxe_mapping_file.csv` can be selected through the optional configuration.
+  The CSV file must have the `ADMIN_IPV4` column. The previous `ADMIN_IP`
+  column is deprecated and still accepted. For the accepted headers and the
+  YAML address selection, see
+  [Mapping file format](../../Reference/Configuration/slurm_config_util_config.md#mapping-file-format).
 - For rollback, confirm passwordless root SSH access from the OIM to the first
   Slurm controller in the mapping. The controller must have `slurmctld`,
   `slurmdbd`, and `scontrol` available as applicable.
@@ -305,6 +309,10 @@ scontrol show nodes
   Run `./omnia.sh -i utils` to stage the latest optional Utils configuration.
 - **No Slurm controller is found**: Confirm that the YAML or CSV mapping
   contains a functional group beginning with `slurm_control_node_`.
+- **The PXE mapping file fails validation**: See
+  [PXE mapping file validation fails](../../Troubleshooting/utils/utils.md#pxe-mapping-file-validation-fails).
+  The run stops before any backup, cleanup, or rollback step, so the Slurm
+  configuration is unchanged.
 - **The backup NFS destination cannot be mounted**: Confirm DNS or IP
   reachability, export permissions, NFS client packages, and
   `server:/export/path` syntax.

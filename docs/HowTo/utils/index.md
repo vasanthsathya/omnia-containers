@@ -80,6 +80,32 @@ Run Utils workflows through the OIM domain launcher:
     destination without confirmation. Use a scoped cleanup tag when other
     utility artifacts must be preserved.
 
+## Deprecated parameter names
+
+The following input parameters have new names. The previous names are
+deprecated and will be removed in a future release. Rename them in your input
+files.
+
+| Input file | Deprecated name | Replacement |
+|---|---|---|
+| `install_os_config.yml` | `target_bmc_ip` | `target_bmc_ipv4` |
+| `install_os_config.yml` | `target_admin_ip` | `target_admin_ipv4` |
+| `oci_image_ingest_config.yml` | `registries[].registry_hostname` | `registries[].registry_host` |
+| `pxe_mapping_file.csv` | `ADMIN_IP` column | `ADMIN_IPV4` column |
+
+If you set only a deprecated name, validation passes and shows a warning that
+names the replacement. If you set a deprecated name and its replacement to
+different values, validation fails and names both parameters. Remove the
+deprecated name and keep the replacement.
+
+For the accepted forms of each changed input, see
+[collect_pxe.yml](../../Reference/Configuration/collect_pxe.md#accepted-node-address-forms),
+[install_os_config.yml](../../Reference/Configuration/install_os_config.md#deprecated-parameter-names),
+[Registry settings](registry_automation.md#registry-settings), and
+[Mapping file format](../../Reference/Configuration/slurm_config_util_config.md#mapping-file-format).
+For the validation errors and their fixes, see
+[Utils troubleshooting](../../Troubleshooting/utils/utils.md).
+
 ## Choose a task
 
 | Task | Use it to |
